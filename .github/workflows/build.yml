@@ -9,22 +9,44 @@ jobs:
         with:
           distribution: temurin
           java-version: |
-            25
             17
-      - name: Prepare Forge MDK
+            21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+      - name: Create build files
         run: |
-          curl -fL --retry 5 -o mdk.zip https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.32/forge-1.20.1-47.4.32-mdk.zip
-          unzip -q mdk.zip -d mdk
-          rm -rf mdk/src
-          cp -r src mdk/src
-          sed -i 's/^mod_id=.*/mod_id=prismevo/; s/^mod_name=.*/mod_name=Prism Evolution/; s/^mod_group_id=.*/mod_group_id=com.example.prismevo/' mdk/gradle.properties
-          sed -i "s/^version = .*/version = '1.0.0'/; s/^group = .*/group = 'com.example.prismevo'/; s/^base.archivesName = .*/base.archivesName = 'prismevo'/" mdk/build.gradle
+          cat > settings.gradle <<'EOF'
+          rootProject.name = 'prismevo'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'java-library'
+              id 'net.neoforged.moddev.legacyforge' version '2.0.91'
+          }
+          version = '1.0.0'
+          group = 'com.example.prismevo'
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          legacyForge {
+              version = '1.20.1-47.4.32'
+              mods {
+                  prismevo {
+                      sourceSet sourceSets.main
+                  }
+              }
+          }
+          tasks.withType(JavaCompile).configureEach {
+              options.encoding = 'UTF-8'
+          }
+          EOF
       - name: Build
         run: |
-          cd mdk
-          chmod +x gradlew
-          ./gradlew build --no-configuration-cache
+          for i in 1 2 3 4 5; do
+            gradle build -Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000 && exit 0
+            sleep 60
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: prismevo-jar
-          path: mdk/build/libs/*.jar
+          path: build/libs/*.jar
